@@ -236,8 +236,6 @@ public class SwaggerConfig {
                 .description("NAV OeBS-spesifikk extension (urn:ietf:params:scim:schemas:extension:nav:oebs:2.0:User)")
                 .addProperty("fullmakt", new StringSchema().description("Fullmakt-tittel fra per_job_definitions"))
                 .addProperty("egenansatt", new BooleanSchema().description("Skjermingsflagg — true hvis brukeren er registrert i XXRTV_SKJERMING_TILGANG"))
-                .addProperty("okonomibruker", new BooleanSchema().readOnly(true)
-                        .description("Økonomibrukerflagg beregnet av OeBS. Innsendt verdi endrer ikke klassifiseringen."))
                 .addProperty("nyttPassord", new BooleanSchema().description("Sett true for å generere nytt passord (WRITE_ONLY — returneres aldri i GET)"));
     }
 

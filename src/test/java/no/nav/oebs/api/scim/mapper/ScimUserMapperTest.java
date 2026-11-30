@@ -7,8 +7,6 @@ import org.apache.directory.scim.spec.extension.EnterpriseExtension;
 import org.apache.directory.scim.spec.resources.ScimUser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
@@ -134,16 +132,6 @@ class ScimUserMapperTest {
 
     // --- NavOebsExtension ---
 
-    @ParameterizedTest
-    @ValueSource(strings = {"Y", "N"})
-    void toScimUser_mapsOkonomibruker(String flag) {
-        ScimUserEntity entity = enBruker();
-        entity.setOkonomibrukerFlag(flag);
-        NavOebsExtension extension = (NavOebsExtension) mapper.toScimUser(entity, List.of())
-                .getExtension(NavOebsExtension.URN);
-        assertThat(extension.getOkonomibruker()).isEqualTo("Y".equals(flag));
-    }
-
     @Test
     void toScimUser_mapsFullmakt() {
         ScimUserEntity e = enBruker();
@@ -218,9 +206,9 @@ class ScimUserMapperTest {
         e.setEtterNavn("Nordmann");
         e.setNavEPost("ola@nav.no");
         e.setActiveFlag("Y");
-        e.setOkonomibrukerFlag("N");
         e.setEnhetsId("1234");
         e.setArbeidsstedFylke("OSLO");
         return e;
     }
 }
+

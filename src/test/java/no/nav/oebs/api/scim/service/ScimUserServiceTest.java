@@ -125,7 +125,7 @@ class ScimUserServiceTest {
         e.setForNavn("Ola");
         e.setEtterNavn("Nordmann");
         e.setActiveFlag("Y");
-        e.setOkonomibrukerFlag("N");
         return e;
     }
 }
+

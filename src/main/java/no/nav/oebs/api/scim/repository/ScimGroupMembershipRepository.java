@@ -14,6 +14,8 @@ import java.util.List;
 @Repository
 public interface ScimGroupMembershipRepository extends JpaRepository<ScimGroupMembershipEntity, Long> {
 
+    List<ScimGroupMembershipEntity> findByUserId(Long userId);
+
     /**
      * Hent alle grupper for en bruker
      */

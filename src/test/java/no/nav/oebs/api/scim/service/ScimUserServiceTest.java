@@ -57,13 +57,14 @@ class ScimUserServiceTest {
     void getUser_returnsUser_whenFound() {
         ScimUserEntity entity = enBruker();
         when(userRepository.findByNavId("S123456")).thenReturn(Optional.of(entity));
-        when(groupMembershipRepository.findByNavId("S123456")).thenReturn(List.of());
+        when(groupMembershipRepository.findByUserId(42L)).thenReturn(List.of());
         when(userMapper.toScimUser(any(), any())).thenReturn(new ScimUser());
 
         Optional<ScimUser> result = service.getUser("S123456");
 
         assertThat(result).isPresent();
-        verify(groupMembershipRepository).findByNavId("S123456");
+        verify(groupMembershipRepository).findByUserId(42L);
+        verifyNoMoreInteractions(groupMembershipRepository);
         verify(userMapper).toScimUser(eq(entity), any());
     }
 
@@ -71,10 +72,16 @@ class ScimUserServiceTest {
     void getUser_passesGroupsToMapper() {
         ScimUserEntity entity = enBruker();
         ScimGroupMembershipEntity gruppe = new ScimGroupMembershipEntity();
-        gruppe.setScimGroupId("GRP001");
+        gruppe.setUserId(42L);
+        gruppe.setScimGroupId("G10");
+        gruppe.setGroupType("GROUP");
+        ScimGroupMembershipEntity ansvar = new ScimGroupMembershipEntity();
+        ansvar.setUserId(42L);
+        ansvar.setScimGroupId("A20");
+        ansvar.setGroupType("RESPONSIBILITY");
 
         when(userRepository.findByNavId("S123456")).thenReturn(Optional.of(entity));
-        when(groupMembershipRepository.findByNavId("S123456")).thenReturn(List.of(gruppe));
+        when(groupMembershipRepository.findByUserId(42L)).thenReturn(List.of(gruppe, ansvar));
         when(userMapper.toScimUser(any(), any())).thenReturn(new ScimUser());
 
         service.getUser("S123456");
@@ -83,7 +90,9 @@ class ScimUserServiceTest {
         ArgumentCaptor<List<ScimGroupMembershipEntity>> groupCaptor =
                 ArgumentCaptor.forClass(List.class);
         verify(userMapper).toScimUser(any(), groupCaptor.capture());
-        assertThat(groupCaptor.getValue()).containsExactly(gruppe);
+        assertThat(groupCaptor.getValue()).containsExactly(gruppe, ansvar);
+        verify(groupMembershipRepository).findByUserId(42L);
+        verifyNoMoreInteractions(groupMembershipRepository);
     }
 
     // -------------------------------------------------------------------------
@@ -103,6 +112,7 @@ class ScimUserServiceTest {
 
         assertThat(result.getTotalElements()).isEqualTo(1);
         verify(userMapper).toScimUser(entity, List.of());
+        verifyNoInteractions(groupMembershipRepository);
     }
 
     @Test
@@ -120,6 +130,7 @@ class ScimUserServiceTest {
 
     private ScimUserEntity enBruker() {
         ScimUserEntity e = new ScimUserEntity();
+        e.setUserId(42L);
         e.setNavId("S123456");
         e.setBrukerId("ABC1234");
         e.setForNavn("Ola");

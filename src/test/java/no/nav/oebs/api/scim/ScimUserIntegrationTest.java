@@ -38,6 +38,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 /**
  * Integrasjonstester for SCIM User-endepunkter.
@@ -120,6 +122,7 @@ class ScimUserIntegrationTest {
 
     private ScimUserEntity enBrukerEntity() {
         ScimUserEntity e = new ScimUserEntity();
+        e.setUserId(42L);
         e.setNavId("S123456");
         e.setBrukerId("ABC1234");
         e.setForNavn("Ola");
@@ -150,7 +153,6 @@ class ScimUserIntegrationTest {
     void getUsers_medToken_gir200MedListResponse() {
         when(userRepository.findAllActiveUsers(any()))
                 .thenReturn(new PageImpl<>(List.of(enBrukerEntity())));
-        when(groupMembershipRepository.findByNavId(any())).thenReturn(List.of());
 
         webTestClient.get().uri("/scim/v2/Users")
                 .header("Authorization", "Bearer " + issueToken())
@@ -160,6 +162,7 @@ class ScimUserIntegrationTest {
                     assertThat(body).contains("ListResponse");
                     assertThat(body).contains("totalResults");
                 });
+        verifyNoInteractions(groupMembershipRepository);
     }
 
     @Test
@@ -177,7 +180,7 @@ class ScimUserIntegrationTest {
     @Test
     void getUser_finnes_gir200MedBruker() {
         when(userRepository.findByNavId("S123456")).thenReturn(Optional.of(enBrukerEntity()));
-        when(groupMembershipRepository.findByNavId("S123456")).thenReturn(List.of());
+        when(groupMembershipRepository.findByUserId(42L)).thenReturn(List.of());
 
         webTestClient.get().uri("/scim/v2/Users/S123456")
                 .header("Authorization", "Bearer " + issueToken())
@@ -187,6 +190,8 @@ class ScimUserIntegrationTest {
                     assertThat(body).contains("ABC1234");
                     assertThat(body).contains("Ola");
                 });
+        verify(groupMembershipRepository).findByUserId(42L);
+        verifyNoMoreInteractions(groupMembershipRepository);
     }
 
     @Test
@@ -197,6 +202,43 @@ class ScimUserIntegrationTest {
                 .header("Authorization", "Bearer " + issueToken())
                 .exchange()
                 .expectStatus().isNotFound();
+        verifyNoInteractions(groupMembershipRepository);
+    }
+
+    @Test
+    void getUser_usesInternalIdForMembershipsAndPreservesScimIds() {
+        ScimGroupMembershipEntity group = new ScimGroupMembershipEntity();
+        group.setUserId(42L);
+        group.setScimGroupId("G10");
+        group.setScimDisplayName("Gruppe");
+        group.setGroupType("GROUP");
+        ScimGroupMembershipEntity responsibility = new ScimGroupMembershipEntity();
+        responsibility.setUserId(42L);
+        responsibility.setScimGroupId("A20");
+        responsibility.setScimDisplayName("Ansvar");
+        responsibility.setGroupType("RESPONSIBILITY");
+        when(userRepository.findByNavId("S123456")).thenReturn(Optional.of(enBrukerEntity()));
+        when(groupMembershipRepository.findByUserId(42L)).thenReturn(List.of(group, responsibility));
+
+        webTestClient.get().uri("/scim/v2/Users/S123456")
+                .header("Authorization", "Bearer " + issueToken())
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.id").isEqualTo("S123456")
+                .jsonPath("$.externalId").isEqualTo("ABC1234")
+                .jsonPath("$.userName").isEqualTo("ABC1234")
+                .jsonPath("$.groups.length()").isEqualTo(2)
+                .jsonPath("$.groups[0].value").isEqualTo("G10")
+                .jsonPath("$.groups[0].display").isEqualTo("Gruppe")
+                .jsonPath("$.groups[0]['$ref']").isEqualTo("http://localhost:8080/scim/v2/Groups/G10")
+                .jsonPath("$.groups[1].value").isEqualTo("A20")
+                .jsonPath("$.groups[1].display").isEqualTo("Ansvar")
+                .jsonPath("$.groups[1]['$ref']").isEqualTo("http://localhost:8080/scim/v2/Groups/A20");
+
+        verify(userRepository).findByNavId("S123456");
+        verify(groupMembershipRepository).findByUserId(42L);
+        verifyNoMoreInteractions(groupMembershipRepository);
     }
 
     @ParameterizedTest
@@ -205,7 +247,7 @@ class ScimUserIntegrationTest {
         ScimUserEntity entity = enBrukerEntity();
         entity.setOkonomibrukerFlag(flag);
         when(userRepository.findByNavId("S123456")).thenReturn(Optional.of(entity));
-        when(groupMembershipRepository.findByNavId("S123456")).thenReturn(List.of());
+        when(groupMembershipRepository.findByUserId(42L)).thenReturn(List.of());
 
         webTestClient.get().uri("/scim/v2/Users/S123456")
                 .header("Authorization", "Bearer " + issueToken())
@@ -219,6 +261,7 @@ class ScimUserIntegrationTest {
         ScimUserEntity economy = enBrukerEntity();
         economy.setOkonomibrukerFlag("Y");
         ScimUserEntity other = enBrukerEntity();
+        other.setUserId(43L);
         other.setNavId("S123457");
         other.setBrukerId("ABC1235");
         other.setActiveFlag("N");
@@ -244,7 +287,7 @@ class ScimUserIntegrationTest {
         ScimUserEntity entity = enBrukerEntity();
         entity.setOkonomibrukerFlag(flag);
         when(userRepository.findByNavId("S123456")).thenReturn(Optional.of(entity));
-        when(groupMembershipRepository.findByNavId("S123456")).thenReturn(List.of());
+        when(groupMembershipRepository.findByUserId(42L)).thenReturn(List.of());
 
         webTestClient.get().uri("/scim/v2/Users/S123456")
                 .header("Authorization", "Bearer " + issueToken())
@@ -292,7 +335,7 @@ class ScimUserIntegrationTest {
         ScimUserEntity entity = enBrukerEntity();
         entity.setOkonomibrukerFlag(inbound ? "N" : "Y");
         when(userRepository.findByNavId("S123456")).thenReturn(Optional.of(entity));
-        when(groupMembershipRepository.findByNavId("S123456")).thenReturn(List.of());
+        when(groupMembershipRepository.findByUserId(42L)).thenReturn(List.of());
         when(plsqlRepository.executeInOutProcedure(any(), any(), any()))
                 .thenReturn(new PlsqlProcedureResult(null, 0, null, null, "0"));
 
@@ -327,7 +370,7 @@ class ScimUserIntegrationTest {
         ScimUserEntity entity = enBrukerEntity();
         entity.setOkonomibrukerFlag(null);
         when(userRepository.findByNavId("S123456")).thenReturn(Optional.of(entity));
-        when(groupMembershipRepository.findByNavId("S123456")).thenReturn(List.of());
+        when(groupMembershipRepository.findByUserId(42L)).thenReturn(List.of());
         when(plsqlRepository.executeInOutProcedure(any(), any(), any()))
                 .thenReturn(new PlsqlProcedureResult(null, 0, null, null, "0"));
 

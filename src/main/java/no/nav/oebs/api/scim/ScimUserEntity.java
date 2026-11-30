@@ -2,6 +2,7 @@ package no.nav.oebs.api.scim;
 
 import jakarta.persistence.*;
 import lombok.Data;
+import no.nav.oebs.api.exception.UgyldigOkonomibrukerException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -77,6 +78,9 @@ public class ScimUserEntity {
     @Column(name = "EGENANSATT")
     private String egenansattFlag;  // 'Y' dersom bruker_id finnes i XXRTV_SKJERMING_TILGANG flex-verdisettet
 
+    @Column(name = "OKONOMIBRUKER")
+    private String okonomibrukerFlag;
+
     @Transient
     private List<ScimGroupMembershipEntity> groups;
 
@@ -86,6 +90,16 @@ public class ScimUserEntity {
 
     public boolean isEgenansatt() {
         return "Y".equals(egenansattFlag);
+    }
+
+    public boolean isOkonomibruker() {
+        if ("Y".equals(okonomibrukerFlag)) {
+            return true;
+        }
+        if ("N".equals(okonomibrukerFlag)) {
+            return false;
+        }
+        throw new UgyldigOkonomibrukerException();
     }
 
 

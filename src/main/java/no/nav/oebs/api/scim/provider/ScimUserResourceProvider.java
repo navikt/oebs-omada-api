@@ -11,6 +11,7 @@ import no.nav.oebs.api.db.repository.PlsqlProcedureRepository;
 import no.nav.oebs.api.db.repository.PlsqlProcedureRepository.Operasjon;
 import no.nav.oebs.api.db.repository.PlsqlProcedureResult;
 import no.nav.oebs.api.scim.extension.NavOebsExtension;
+import no.nav.oebs.api.exception.UgyldigOkonomibrukerException;
 import no.nav.oebs.api.scim.KallLoggHelper;
 import org.apache.directory.scim.spec.extension.EnterpriseExtension;
 import no.nav.oebs.api.scim.service.ScimUserService;
@@ -308,13 +309,24 @@ public class ScimUserResourceProvider implements Repository<ScimUser> {
                     })
                     .orElseGet(() -> {
                         log.warn("{} User: bruker ikke funnet i view etter sync — returnerer innsendt objekt: id={}", operasjon, id);
+                        clearOkonomibruker(fallback);
                         ensureMeta(fallback).setVersion("W/\"" + id.hashCode() + "\"");
                         return fallback;
                     });
+        } catch (UgyldigOkonomibrukerException e) {
+            throw e;
         } catch (RuntimeException e) {
             log.warn("{} User: feil ved henting fra view — returnerer innsendt objekt: id={}", operasjon, id, e);
+            clearOkonomibruker(fallback);
             ensureMeta(fallback).setVersion("W/\"" + id.hashCode() + "\"");
             return fallback;
+        }
+    }
+
+    private void clearOkonomibruker(ScimUser user) {
+        NavOebsExtension extension = (NavOebsExtension) user.getExtension(NavOebsExtension.URN);
+        if (extension != null) {
+            extension.setOkonomibruker(null);
         }
     }
 

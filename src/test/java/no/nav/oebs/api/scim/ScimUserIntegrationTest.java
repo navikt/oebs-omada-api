@@ -1,5 +1,7 @@
 package no.nav.oebs.api.scim;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import no.nav.oebs.api.scim.extension.NavOebsExtension;
 import no.nav.oebs.api.Application;
 import no.nav.oebs.api.db.repository.KallLoggRepository;
 import no.nav.oebs.api.db.repository.KallLoggRepositoryImpl;
@@ -12,6 +14,12 @@ import no.nav.security.mock.oauth2.MockOAuth2Server;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpMethod;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.data.domain.Page;
@@ -29,6 +37,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 
 /**
  * Integrasjonstester for SCIM User-endepunkter.
@@ -59,6 +68,8 @@ import static org.mockito.Mockito.when;
 )
 @ActiveProfiles("test")
 class ScimUserIntegrationTest {
+
+    private static final String FLAG_PATH = "$['" + NavOebsExtension.URN + "'].okonomibruker";
 
     static final MockOAuth2Server mockOAuth2Server;
     static final String TEST_ISSUER   = "azure";
@@ -115,6 +126,7 @@ class ScimUserIntegrationTest {
         e.setEtterNavn("Nordmann");
         e.setNavEPost("ola@nav.no");
         e.setActiveFlag("Y");
+        e.setOkonomibrukerFlag("N");
         e.setEnhetsId("1234");
         e.setArbeidsstedFylke("OSLO");
         return e;
@@ -187,6 +199,167 @@ class ScimUserIntegrationTest {
                 .expectStatus().isNotFound();
     }
 
+    @ParameterizedTest
+    @CsvSource({"Y,true", "N,false"})
+    void getUser_returnsDatabaseFlag(String flag, boolean expected) {
+        ScimUserEntity entity = enBrukerEntity();
+        entity.setOkonomibrukerFlag(flag);
+        when(userRepository.findByNavId("S123456")).thenReturn(Optional.of(entity));
+        when(groupMembershipRepository.findByNavId("S123456")).thenReturn(List.of());
+
+        webTestClient.get().uri("/scim/v2/Users/S123456")
+                .header("Authorization", "Bearer " + issueToken())
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody().jsonPath(FLAG_PATH).isEqualTo(expected);
+    }
+
+    @Test
+    void getUsers_includesBothFlagsAndPermisjon() {
+        ScimUserEntity economy = enBrukerEntity();
+        economy.setOkonomibrukerFlag("Y");
+        ScimUserEntity other = enBrukerEntity();
+        other.setNavId("S123457");
+        other.setBrukerId("ABC1235");
+        other.setActiveFlag("N");
+        other.setPermisjon("PERMISJON");
+        when(userRepository.findAllActiveUsers(any())).thenReturn(new PageImpl<>(List.of(economy, other)));
+
+        webTestClient.get().uri("/scim/v2/Users")
+                .header("Authorization", "Bearer " + issueToken())
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.totalResults").isEqualTo(2)
+                .jsonPath("$.Resources.length()").isEqualTo(2)
+                .jsonPath("$.Resources[0]['" + NavOebsExtension.URN + "'].okonomibruker").isEqualTo(true)
+                .jsonPath("$.Resources[1]['" + NavOebsExtension.URN + "'].okonomibruker").isEqualTo(false)
+                .jsonPath("$.Resources[1].active").isEqualTo(false);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"X"})
+    void getUser_invalidDatabaseFlag_returns500(String flag) {
+        ScimUserEntity entity = enBrukerEntity();
+        entity.setOkonomibrukerFlag(flag);
+        when(userRepository.findByNavId("S123456")).thenReturn(Optional.of(entity));
+        when(groupMembershipRepository.findByNavId("S123456")).thenReturn(List.of());
+
+        webTestClient.get().uri("/scim/v2/Users/S123456")
+                .header("Authorization", "Bearer " + issueToken())
+                .exchange()
+                .expectStatus().is5xxServerError();
+    }
+
+    @Test
+    void getUsers_invalidDatabaseFlag_returns500() {
+        ScimUserEntity entity = enBrukerEntity();
+        entity.setOkonomibrukerFlag(null);
+        when(userRepository.findAllActiveUsers(any())).thenReturn(new PageImpl<>(List.of(entity)));
+
+        webTestClient.get().uri("/scim/v2/Users")
+                .header("Authorization", "Bearer " + issueToken())
+                .exchange()
+                .expectStatus().is5xxServerError();
+    }
+
+    @Test
+    void schemas_marksOkonomibrukerReadOnly() {
+        webTestClient.get().uri("/scim/v2/Schemas/" + NavOebsExtension.URN)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.attributes[?(@.name == 'okonomibruker')].type")
+                .value(value -> assertThat(value).isEqualTo(List.of("boolean")))
+                .jsonPath("$.attributes[?(@.name == 'okonomibruker')].mutability")
+                .value(value -> assertThat(value).isEqualTo(List.of("readOnly")));
+    }
+
+    @Test
+    void openApi_marksOkonomibrukerReadOnly() {
+        webTestClient.get().uri("/v3/api-docs")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.components.schemas.NavOebsExtension.properties.okonomibruker.readOnly")
+                .isEqualTo(true);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"POST,true", "POST,false", "PUT,true", "PUT,false"})
+    void write_preservesInboundFlagButReturnsDatabaseFlag(String method, boolean inbound) throws Exception {
+        ScimUserEntity entity = enBrukerEntity();
+        entity.setOkonomibrukerFlag(inbound ? "N" : "Y");
+        when(userRepository.findByNavId("S123456")).thenReturn(Optional.of(entity));
+        when(groupMembershipRepository.findByNavId("S123456")).thenReturn(List.of());
+        when(plsqlRepository.executeInOutProcedure(any(), any(), any()))
+                .thenReturn(new PlsqlProcedureResult(null, 0, null, null, "0"));
+
+        writeUser(method, inbound)
+                .expectStatus().isEqualTo("POST".equals(method) ? 201 : 200)
+                .expectBody().jsonPath(FLAG_PATH).isEqualTo(!inbound);
+
+        assertTransportFlag(inbound);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"POST,false", "POST,true", "PUT,false", "PUT,true"})
+    void write_fallbackOmitsFlagButPreservesTransport(String method, boolean lookupFails) throws Exception {
+        when(plsqlRepository.executeInOutProcedure(any(), any(), any()))
+                .thenReturn(new PlsqlProcedureResult(null, 0, null, null, "0"));
+        if (lookupFails) {
+            when(userRepository.findByNavId("S123456")).thenThrow(new IllegalStateException("View unavailable"));
+        } else {
+            when(userRepository.findByNavId("S123456")).thenReturn(Optional.empty());
+        }
+
+        writeUser(method, true)
+                .expectStatus().isEqualTo("POST".equals(method) ? 201 : 200)
+                .expectBody().jsonPath(FLAG_PATH).doesNotHaveJsonPath();
+
+        assertTransportFlag(true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"POST", "PUT"})
+    void write_invalidDatabaseFlag_doesNotReturnFallback(String method) {
+        ScimUserEntity entity = enBrukerEntity();
+        entity.setOkonomibrukerFlag(null);
+        when(userRepository.findByNavId("S123456")).thenReturn(Optional.of(entity));
+        when(groupMembershipRepository.findByNavId("S123456")).thenReturn(List.of());
+        when(plsqlRepository.executeInOutProcedure(any(), any(), any()))
+                .thenReturn(new PlsqlProcedureResult(null, 0, null, null, "0"));
+
+        writeUser(method, true).expectStatus().is5xxServerError();
+    }
+
+    private WebTestClient.ResponseSpec writeUser(String method, boolean flag) {
+        String body = """
+                {
+                  "schemas": ["urn:ietf:params:scim:schemas:core:2.0:User", "%s"],
+                  "id": "S123456",
+                  "userName": "ABC1234",
+                  "%s": {"okonomibruker": %s, "fullmakt": "SAKSBEHANDLER"}
+                }
+                """.formatted(NavOebsExtension.URN, NavOebsExtension.URN, flag);
+        return webTestClient.method(HttpMethod.valueOf(method))
+                .uri("POST".equals(method) ? "/scim/v2/Users" : "/scim/v2/Users/S123456")
+                .header("Authorization", "Bearer " + issueToken())
+                .contentType(MediaType.parseMediaType("application/scim+json"))
+                .bodyValue(body)
+                .exchange();
+    }
+
+    private void assertTransportFlag(boolean expected) throws Exception {
+        ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
+        verify(plsqlRepository).executeInOutProcedure(any(), any(), message.capture());
+        var extension = new ObjectMapper().readTree(message.getValue()).path(NavOebsExtension.URN);
+        assertThat(extension.path("okonomibruker").isBoolean()).isTrue();
+        assertThat(extension.path("okonomibruker").booleanValue()).isEqualTo(expected);
+        assertThat(extension.path("fullmakt").asText()).isEqualTo("SAKSBEHANDLER");
+    }
+
     @Test
     void createUser_medToken_gir201() {
         when(plsqlRepository.executeInOutProcedure(any(), any(), any()))
@@ -244,4 +417,3 @@ class ScimUserIntegrationTest {
                 .expectStatus().isNoContent();
     }
 }
-

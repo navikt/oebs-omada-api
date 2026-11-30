@@ -83,6 +83,7 @@ public class ScimUserMapper {
         NavOebsExtension navExt = new NavOebsExtension();
         navExt.setFullmakt(entity.getFullmakt());
         navExt.setEgenansatt(entity.isEgenansatt());
+        navExt.setOkonomibruker(entity.isOkonomibruker());
         // nyttPassord settes ikke på GET — feltet er WRITE_ONLY og sendes kun inn fra Omada på POST/PUT
         user.addExtension(navExt);
 

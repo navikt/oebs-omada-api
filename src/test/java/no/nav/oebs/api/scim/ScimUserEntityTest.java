@@ -1,34 +1,13 @@
 package no.nav.oebs.api.scim;
 
-import no.nav.oebs.api.exception.UgyldigOkonomibrukerException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ScimUserEntityTest {
-
-    @ParameterizedTest
-    @ValueSource(strings = {"Y", "N"})
-    void isOkonomibruker_mapsValidFlags(String flag) {
-        ScimUserEntity entity = new ScimUserEntity();
-        entity.setOkonomibrukerFlag(flag);
-        assertThat(entity.isOkonomibruker()).isEqualTo("Y".equals(flag));
-    }
-
-    @ParameterizedTest
-    @NullAndEmptySource
-    @ValueSource(strings = {"y", "n", "true", "1", " Y "})
-    void isOkonomibruker_rejectsInvalidFlags(String flag) {
-        ScimUserEntity entity = new ScimUserEntity();
-        entity.setOkonomibrukerFlag(flag);
-        assertThatThrownBy(entity::isOkonomibruker)
-                .isInstanceOf(UgyldigOkonomibrukerException.class)
-                .hasMessage("OKONOMIBRUKER fra databaseviewet må være Y eller N");
-    }
 
     // -------------------------------------------------------------------------
     // isActive()
@@ -90,3 +69,4 @@ class ScimUserEntityTest {
         assertThat(entity.getPermisjon()).isEqualTo("PERMISJON");
     }
 }
+

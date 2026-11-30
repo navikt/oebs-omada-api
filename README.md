@@ -58,21 +58,6 @@ lage en Spring-profil `mock` som erstatter repository-implementasjonene
 med statiske testdata. Dette er ikke implementert per nå, men kan
 legges til ved behov.
 
-### Økonomibrukerflagg
-
-Brukerresponsene inneholder `okonomibruker` i
-`urn:ietf:params:scim:schemas:extension:nav:oebs:2.0:User`.
-Feltet er read-only og kommer fra
-`APPS.XXRTV_OMADA_AKTIVE_BRUKERE_V.OKONOMIBRUKER`: `Y` gir `true`,
-og `N` gir `false`. Andre databaseverdier gir en eksplisitt feil.
-Flagget endrer ikke hvilke brukere API-et returnerer.
-
-Innsendt verdi i POST/PUT beholdes i JSON-meldingen til PL/SQL som
-informasjon, men skal ikke brukes til å endre klassifiseringen.
-Responsen bruker verdien fra viewet. Ved fallback til innsendt ressurs
-utelater API-et flagget. Kontroller i testmiljø at installert PL/SQL
-ignorerer feltet ved oppdatering.
-
 ### Miljøvariabler
 
 Følgende variabler må settes før oppstart. Hent verdiene fra Vault eller en kollega:
@@ -257,3 +242,4 @@ Når du kjører manuell deploy, velg ønsket miljø i `environment`-input.
 | u1 (dev) | `https://oebs-omada-api-u1.intern.dev.nav.no` | `oebs-omada-u1` |
 | q1 (dev) | `https://oebs-omada-api-q1.intern.dev.nav.no` | `oebs-omada-q1` |
 | prod | `https://oebs-omada-api.intern.nav.no` | `oebs-omada` |
+

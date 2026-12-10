@@ -1,5 +1,9 @@
 package no.nav.oebs.api.config;
 
+import jakarta.ws.rs.container.ContainerRequestFilter;
+import no.nav.oebs.api.config.common.security.ScimTokenValidationFilter;
+import no.nav.oebs.api.scim.KallLoggHelper;
+import no.nav.security.token.support.core.configuration.MultiIssuerConfiguration;
 import org.apache.directory.scim.core.repository.RepositoryRegistry;
 import org.apache.directory.scim.core.schema.SchemaRegistry;
 import org.apache.directory.scim.server.configuration.ServerConfiguration;
@@ -18,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 
 class ScimpleConfigTest {
@@ -56,6 +61,23 @@ class ScimpleConfigTest {
     }
 
     @Test
+    void scimpleJerseyConfig_registersTokenValidationWithoutRawRequestLogging() {
+        SchemaRegistry schemaRegistry = config.schemaRegistry();
+        ResourceConfig resourceConfig = config.scimpleJerseyConfig(
+                schemaRegistry,
+                config.repositoryRegistry(schemaRegistry, List.of()),
+                config.serverConfiguration(),
+                config.etagGenerator(),
+                mock(KallLoggHelper.class),
+                mock(MultiIssuerConfiguration.class));
+
+        assertThat(resourceConfig.getClasses().stream()
+                .filter(ContainerRequestFilter.class::isAssignableFrom)
+                .map(Class::getName))
+                .containsExactly(ScimTokenValidationFilter.class.getName());
+    }
+
+    @Test
     void logScimEndpoints_doesNotThrow() {
         assertDoesNotThrow(config::logScimEndpoints);
     }
@@ -71,4 +93,3 @@ class ScimpleConfigTest {
         }
     }
 }
-

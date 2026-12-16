@@ -14,6 +14,7 @@ Implementerer SCIM 2.0-grensesnitt for synkronisering av brukere og grupper.
 - [Testdata](#testdata)
 - [Branch-strategi](#branch-strategi)
 - [CI/CD og deploy](#cicd-og-deploy)
+- [Alarmer](#alarmer)
 - [Miljøer](#miljøer)
 
 ---
@@ -231,6 +232,43 @@ Deploy styres fra `/.github/workflows/build-deploy.yaml`.
 - `workflow_dispatch`: manuell deploy til `u1`, `q1` eller `prod`
 
 Når du kjører manuell deploy, velg ønsket miljø i `environment`-input.
+
+---
+
+## Alarmer
+
+Alarmene for alle miljøene ligger i [navikt/oebs-alerts](https://github.com/navikt/oebs-alerts). Routing til Slack går via den felles `AlertmanagerConfig` i det repoet. Endringer i regler, terskler eller mottakere gjør du der, ikke her.
+
+| Miljø | PrometheusRule | Cluster |
+|---|---|---|
+| prod | `oebs-omada-api` | prod-fss |
+| q1 | `oebs-omada-api-q1` | dev-fss |
+| u1 | `oebs-omada-api-u1` | dev-fss |
+
+### Metrikker alarmene bruker
+
+- `http_server_requests_seconds_count` og `_bucket`: SCIMple kjører på Jersey og har ikke Spring MVC-mønstre. `ScimObservationConfig` setter derfor `uri` til `/scim/v2/Users`, `/scim/v2/Groups` eller `/scim/v2/**`. Uten den blir `uri` satt til `UNKNOWN`, og SCIM-alarmene treffer ingenting. Histogrammet er slått på i `application.yaml` for p95-alarmen.
+- `logback_events_total{level="error"}`
+- `jvm_memory_used_bytes` og `jvm_memory_max_bytes`
+- `hikaricp_connections_*`
+- `kube_*` fra kube-state-metrics
+
+### Hva du gjør når en alarm går
+
+| Alarm | Gjør dette |
+|---|---|
+| `InstanceDown` | Sjekk pod-status med `kubectl get pods -n team-oebs -l app=<app>` og events. Se etter feil ved oppstart, secrets og Oracle-tilgang. |
+| `PodRestarts` / `OomKilled` | Sjekk `kubectl describe pod` og logger fra forrige container (`--previous`). Ved OOM: vurder minnegrense og heap. |
+| `HighErrorRate` | Søk etter 5xx i logger og traces. Sjekk nylige deploys og Oracle. |
+| `Elevated401Rate` / `High401Rate` | Tokens fra Omada avvises. Se `reasonCode` i loggen fra `ScimTokenValidationFilter`, og sjekk issuer, audience og om Omada har byttet klient. |
+| `Elevated403Rate` / `High403Rate` | Kall til SCIM avvises med 403. Søk i loggene etter avviste kall, og sjekk nylige endringer i sikkerhetsoppsett og `accessPolicy`. |
+| `HighLatencyP95` | Sjekk databasekall, Hikari-pool og ressursbruk. |
+| `ErrorLogsHigh` | Søk etter `level=ERROR` i logger for appen. |
+| `JvmHeapPressure` | Se etter minnelekkasje eller for lav heap. Ta heap dump ved behov. |
+| `DatabaseConnectionsPending` / `Hikari*` | Sjekk Oracle-tilgjengelighet, nettverk og poolstørrelse. |
+| `MetricsMissing` | Prometheus får ikke scrape appen. Sjekk at `/actuator/prometheus` svarer og at podene kjører. |
+
+Selftest-alarmen fra de gamle reglene er ikke tatt med. Appen eksponerer ikke `selftests_aggregate_result_status`.
 
 ---
 

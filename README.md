@@ -259,14 +259,16 @@ Alarmene for alle miljøene ligger i [navikt/oebs-alerts](https://github.com/nav
 |---|---|
 | `InstanceDown` | Sjekk pod-status med `kubectl get pods -n team-oebs -l app=<app>` og events. Se etter feil ved oppstart, secrets og Oracle-tilgang. |
 | `PodRestarts` / `OomKilled` | Sjekk `kubectl describe pod` og logger fra forrige container (`--previous`). Ved OOM: vurder minnegrense og heap. |
-| `HighErrorRate` | Søk etter 5xx i logger og traces. Sjekk nylige deploys og Oracle. |
-| `Elevated401Rate` / `High401Rate` | Tokens fra Omada avvises. Se `reasonCode` i loggen fra `ScimTokenValidationFilter`, og sjekk issuer, audience og om Omada har byttet klient. |
-| `Elevated403Rate` / `High403Rate` | Kall til SCIM avvises med 403. Søk i loggene etter avviste kall, og sjekk nylige endringer i sikkerhetsoppsett og `accessPolicy`. |
+| `ScimServerError` / `HighErrorRate` | Søk etter 5xx i logger og traces. Sjekk nylige deploys og Oracle. |
+| `ScimUnauthorized` / `High401Rate` | Tokens fra Omada avvises. Se `reasonCode` i loggen fra `ScimTokenValidationFilter`, og sjekk issuer, audience og om Omada har byttet klient. |
+| `ScimForbidden` / `High403Rate` | Kall til SCIM avvises med 403. Søk i loggene etter avviste kall, og sjekk nylige endringer i sikkerhetsoppsett og `accessPolicy`. |
 | `HighLatencyP95` | Sjekk databasekall, Hikari-pool og ressursbruk. |
 | `ErrorLogsHigh` | Søk etter `level=ERROR` i logger for appen. |
 | `JvmHeapPressure` | Se etter minnelekkasje eller for lav heap. Ta heap dump ved behov. |
 | `DatabaseConnectionsPending` / `Hikari*` | Sjekk Oracle-tilgjengelighet, nettverk og poolstørrelse. |
 | `MetricsMissing` | Prometheus får ikke scrape appen. Sjekk at `/actuator/prometheus` svarer og at podene kjører. |
+
+`ScimServerError`, `ScimUnauthorized` og `ScimForbidden` går på hvert enkelt feilkall mot SCIM, i alle miljøer. De står til det har gått 15 minutter uten nye feil, så spredte feil gir én melding. `HighErrorRate`, `High401Rate` og `High403Rate` finnes bare i prod. De går som critical når andelen feil holder seg høy i ti minutter.
 
 Selftest-alarmen fra de gamle reglene er ikke tatt med. Appen eksponerer ikke `selftests_aggregate_result_status`.
 

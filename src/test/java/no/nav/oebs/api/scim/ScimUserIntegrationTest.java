@@ -286,4 +286,18 @@ class ScimUserIntegrationTest {
                 .exchange()
                 .expectStatus().isNoContent();
     }
+
+    @Test
+    void scimKall_maalesMedFastUri() {
+        webTestClient.get().uri("/scim/v2/Users/S123456")
+                .exchange()
+                .expectStatus().isUnauthorized();
+
+        webTestClient.get().uri("/actuator/prometheus")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody(String.class).value(body -> assertThat(body)
+                        .containsPattern("http_server_requests_seconds_count\\{[^}]*status=\"401\",uri=\"/scim/v2/Users\"\\}")
+                        .containsPattern("http_server_requests_seconds_bucket\\{[^}]*uri=\"/scim/v2/Users\",le=\"[^\"]+\"\\}"));
+    }
 }

@@ -45,7 +45,7 @@ public class ScimUserService {
         }
 
         ScimUserEntity entity = userEntity.get();
-        List<ScimGroupMembershipEntity> groups = groupMembershipRepository.findByNavId(entity.getNavId());
+        List<ScimGroupMembershipEntity> groups = groupMembershipRepository.findByUserId(entity.getUserId());
         ScimUser scimUser = userMapper.toScimUser(entity, groups);
 
         log.debug("Bruker funnet: navId={}, brukerId={}, grupper={}, egenansatt={}",
